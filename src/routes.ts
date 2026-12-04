@@ -14,6 +14,7 @@ import type { LngLat, MatchedPoint } from "./domain/types";
 import { config } from "./config";
 import { HttpError, sendError } from "./errors";
 import { cachedRoute, routeKey } from "./services/routeCache";
+import { buildTerrain } from "./services/terrain";
 import { countEvent, countryFrom, gpxFields } from "./services/stats";
 
 const router = Router();
@@ -78,9 +79,13 @@ router.post("/route", async (req, res) => {
     let elevationGainM: number | null = null;
     let elevationError: string | null = null;
     let profile: ReturnType<typeof elevationProfile> | null = null;
+    const withDist = dense.map((p, i) => ({ ...p, distanceOnRouteM: dists[i] }));
+    // corners right away; elevation is added below when it's asked for
+    let terrain = buildTerrain(withDist);
     if (body.includeElevation) {
       try {
-        const withEle = await enrichElevation(dense);
+        const withEle = await enrichElevation(withDist);
+        terrain = buildTerrain(withEle);
         const gain = elevationGain(withEle);
         if (gain !== null) profile = elevationProfile(withEle, dists);
         if (gain === null) elevationError = "No elevation data for this area.";
@@ -96,7 +101,8 @@ router.post("/route", async (req, res) => {
       distanceM: Math.round(total),
       elevationGainM,
       elevationError,
-      elevationProfile: profile
+      elevationProfile: profile,
+      terrain
     });
   } catch (e) {
     sendError(res, e, "route");
@@ -147,9 +153,12 @@ router.post("/generate-gpx", async (req, res) => {
         logger.warn({ err: (e as Error)?.message }, "Elevation lookup failed, writing GPX without elevation");
       }
     }
-    // 5) timestamps
+    // 5) timestamps (hills and corners from the same terrain data the chart preview gets)
+    const type: GpxActivityType = parsed.activityType || (parsed.profile === "cycling" ? "cycling" : "running");
     const withTime = generateTimestamps({
       points: withEle,
+      sport: type === "cycling" ? "bike" : "run",
+      terrain: buildTerrain(withEle),
       paceSecPerKm: parsed.paceSecPerKm,
       startTimeISO: parsed.startTimeISO || new Date().toISOString(),
       paceVariability: parsed.paceVariability,
@@ -169,7 +178,6 @@ router.post("/generate-gpx", async (req, res) => {
       : withTime;
     // 7) GPX
     const activityName = parsed.name || "Generated Route";
-    const type: GpxActivityType = parsed.activityType || (parsed.profile === "cycling" ? "cycling" : "running");
     const gpx = buildGpx(withHr, { name: activityName, description: parsed.description, type });
     const fileName = toFileName(activityName);
     res.setHeader("Content-Type","application/gpx+xml");
@@ -209,7 +217,14 @@ router.post("/activity-preview", (req, res) => {
         avgBpm: z.number().min(40).max(220),
         variability: z.number().min(0).max(0.3).default(0)
       }).optional(),
-      seed: z.number().int().min(0).max(0xffffffff).optional()
+      seed: z.number().int().min(0).max(0xffffffff).optional(),
+      sport: z.enum(["run", "bike"]).default("run"),
+      // what /route returned: elevation every spacingM metres and the sharp corners
+      terrain: z.object({
+        spacingM: z.number().min(1).max(1000),
+        elevationM: z.array(z.number().min(-500).max(9000)).max(5000).nullable(),
+        corners: z.array(z.tuple([z.number().min(0), z.number().min(0).max(180)])).max(20000),
+      }).nullable().optional()
     }).parse(req.body);
     res.json(activityPreview(body));
   } catch (e) {

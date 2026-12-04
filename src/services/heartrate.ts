@@ -1,14 +1,15 @@
 import { MatchedPoint } from "../domain/types";
-import { smoothNoise } from "./noise";
+import { driftNoise } from "./noise";
 
-// Adds heart rate (heartRateBpm) to every point, based on time and speed.
-// Needs timeISO and distanceOnRouteM on the points.
+// Adds heart rate (heartRateBpm) to every point, based on time and effort.
+// Needs timeISO and distanceOnRouteM on the points; uses `effort` from the pace model when
+// present (climbs raise it even though the pace drops), otherwise speed.
 //
 // Model (all factors multiply):
 //   warm-up   starts ~25 % lower and levels off over the first few minutes
 //   drift     rises slowly, ~4 % by the end (cardiac drift)
-//   effort    follows speed changes with a ~30 s delay   } both scale with the
-//   wobble    smooth random variation                     } HR variability slider
+//   effort    follows effort with a delay: rises within ~25 s, recovers over ~50 s   } scale with the
+//   wobble    a slow, non-repeating random drift                                     } HR variability slider
 // At 0 % variability the heart rate is steady apart from warm-up and drift.
 // Peaks are compressed smoothly below a ceiling instead of being cut off, and the
 // result is scaled so the time-weighted average is exactly avgBpm.
@@ -31,25 +32,36 @@ export function generateHeartRate(opts: {
   const totalDist = points[points.length - 1].distanceOnRouteM || 0;
   const avgSpeed = totalDist / totalSec;
 
-  // Random waves over ~10, 4 and 1.5 minutes
-  const noise = smoothNoise([600, 240, 90], rand);
-  // How strongly speed changes show up in the heart rate: 0 at 0 %, 0.6 at the 30 % maximum
-  const effortCoupling = 0.6 * (variability / 0.3);
+  // Slow random drift over ~2 minutes plus texture over ~30 s
+  const noise = driftNoise(totalSec, [{ corr: 120, weight: 1 }, { corr: 30, weight: 0.5 }], rand);
+  // How strongly effort shows up in the heart rate: 0 at 0 %, 1.15 at 10 %, 2 at 30 %
+  const effortGain = 2 * Math.sqrt(variability / 0.3);
+
+  // relative effort per point, normalised to a time-weighted average of 1
+  const rawEffort = points.map((p, i) => {
+    if (typeof p.effort === "number") return p.effort;
+    if (i === 0) return 1;
+    const dt = Math.max(tSec[i] - tSec[i - 1], 0.001);
+    const speed = (p.distanceOnRouteM! - points[i - 1].distanceOnRouteM!) / dt;
+    return avgSpeed > 0 ? speed / avgSpeed : 1;
+  });
+  let eSum = 0;
+  for (let i = 1; i < points.length; i++) eSum += rawEffort[i] * (tSec[i] - tSec[i - 1]);
+  const eMean = eSum > 0 ? eSum / totalSec : 1;
 
   let effort = 1;
-  const raw = points.map((p, i) => {
+  const raw = points.map((_, i) => {
+    const target = Math.min(Math.max(rawEffort[i] / eMean, 0.3), 2);
     if (i > 0) {
       const dt = Math.max(tSec[i] - tSec[i - 1], 0.001);
-      const speed = (p.distanceOnRouteM! - points[i - 1].distanceOnRouteM!) / dt;
-      const ratio = avgSpeed > 0 ? speed / avgSpeed : 1;
-      const alpha = 1 - Math.exp(-dt / 30); // heart rate lags behind effort
-      effort += alpha * (ratio - effort);
+      const tau = target > effort ? 25 : 50; // the heart speeds up faster than it recovers
+      effort += (1 - Math.exp(-dt / tau)) * (target - effort);
     }
     const t = tSec[i];
     const warmup = 1 - 0.25 * Math.exp(-t / 120);
     const drift = 1 + 0.04 * (t / totalSec);
-    const fromEffort = 1 + effortCoupling * (effort - 1);
-    const wobble = 1 + variability * noise(t);
+    const fromEffort = Math.max(0.6, 1 + effortGain * (effort - 1));
+    const wobble = 1 + 0.25 * variability * noise(t);
     return warmup * drift * fromEffort * wobble;
   });
 

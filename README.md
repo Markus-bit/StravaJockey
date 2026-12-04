@@ -18,6 +18,10 @@ Draw a route on a map, choose pace and heart rate settings, and download it as a
   (elevation in feet with miles).
 - **Settings**: average pace, pace inconsistency, heart rate (average and variability), name,
   date and start time (no future times).
+- **Realistic effort**: pace follows the terrain (grade-adjusted pace for runs, cycling physics
+  for rides), with non-repeating random drift, slight fatigue on long sessions and a very slight
+  slow-down in sharp corners. Heart rate follows effort with a delay, so it rises on climbs
+  and recovers on descents. The average pace and heart rate are always exactly what you set.
 - **Download GPX**: track points every 25 m with timestamps, elevation and heart rate
   (Garmin TrackPointExtension). The charts and the file use the same random seed, so the file
   matches the preview.

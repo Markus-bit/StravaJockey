@@ -76,6 +76,9 @@ export default function App() {
   // so the downloaded file looks exactly like the preview. New route -> new seed.
   const [seed, setSeed] = useState(randomSeed);
   const [elevationProfile, setElevationProfile] = useState<ElevationProfile | null>(null);
+  // Elevation + corners of the route, as /api/route returns them: sent back for the chart
+  // preview so the charts follow the hills exactly like the downloaded file
+  const [terrain, setTerrain] = useState<unknown>(null);
   const [preview, setPreview] = useState<ActivityPreview | null>(null);
   const [hoverDistM, setHoverDistM] = useState<number | null>(null);
   const hasSnapCandidate = waypoints.length >= 2;
@@ -224,9 +227,10 @@ export default function App() {
     });
   }, [snappedCoords]);
 
-  // Pace / heart rate preview for the charts (cheap: no map or elevation lookups).
+  // Pace / heart rate preview for the charts (cheap: no map or elevation lookups; the
+  // route's terrain from /api/route is sent along).
   // Debounced so dragging a slider doesn't send a request per pixel.
-  const { paceSecPerKm, paceVariabilityPct, hrEnabled, hrAvgBpm, hrVariabilityPct } = settings;
+  const { sport, paceSecPerKm, paceVariabilityPct, hrEnabled, hrAvgBpm, hrVariabilityPct } = settings;
   useEffect(() => {
     if (distanceM === null || distanceM <= 0) {
       setPreview(null);
@@ -245,6 +249,8 @@ export default function App() {
             paceVariability: paceVariabilityPct / 100,
             heartRate: hrEnabled ? { avgBpm: hrAvgBpm, variability: hrVariabilityPct / 100 } : undefined,
             seed,
+            sport,
+            terrain,
           }),
         });
         if (res.ok) setPreview(await res.json());
@@ -256,7 +262,7 @@ export default function App() {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [distanceM, paceSecPerKm, paceVariabilityPct, hrEnabled, hrAvgBpm, hrVariabilityPct, seed]);
+  }, [distanceM, sport, terrain, paceSecPerKm, paceVariabilityPct, hrEnabled, hrAvgBpm, hrVariabilityPct, seed]);
 
   // Cumulative distance along the snapped route, to place the chart hover on the map
   const routeDists = useMemo(() => cumulativeDistances(snappedCoords), [snappedCoords]);
@@ -327,6 +333,7 @@ async function snapPoints(pts: LngLat[], sport: Sport, fromClick = false) {
     setElevationGainM(null);
     setElevationError(null);
     setElevationProfile(null);
+    setTerrain(data.terrain ?? null);
     setSeed(randomSeed());
     fitToLine(data.geometry.coordinates as [number, number][]);
     if (fromClick) track("snap_success");
@@ -345,6 +352,7 @@ async function snapPoints(pts: LngLat[], sport: Sport, fromClick = false) {
       setElevationGainM(data.elevationGainM ?? null);
       setElevationError(data.elevationError ?? null);
       setElevationProfile(data.elevationProfile ?? null);
+      if (data.terrain) setTerrain(data.terrain);
     }
   } catch (e) {
     // elevation is optional; show "–" and the reason
@@ -410,6 +418,7 @@ function updateSettings(patch: Partial<ActivitySettings>) {
     setElevationError(null);
     setElevationLoading(false);
     setElevationProfile(null);
+    setTerrain(null);
     setPreview(null);
     setHoverDistM(null);
     setSeed(randomSeed());

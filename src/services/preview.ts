@@ -1,11 +1,13 @@
 import type { MatchedPoint } from "../domain/types";
-import { generateTimestamps } from "./pace";
+import { generateTimestamps, type Sport } from "./pace";
+import type { Terrain } from "./terrain";
 import { generateHeartRate } from "./heartrate";
 import { heartRateRandom, paceRandom } from "./noise";
 
 // Chart series for the UI, built with the same generators (and seed) as the GPX.
-// Pace and heart rate only depend on distance along the route, so a uniform
-// grid of points is enough; no map or elevation lookups needed.
+// Pace and heart rate depend on distance along the route plus the route's terrain
+// (elevation and corners, sent back by the browser from /route), so a uniform grid of
+// points is enough; no map or elevation lookups needed.
 
 const MAX_BUCKETS = 300;
 
@@ -15,6 +17,8 @@ export function activityPreview(opts: {
   paceVariability: number;
   heartRate?: { avgBpm: number; variability: number };
   seed?: number;
+  sport?: Sport;
+  terrain?: Terrain | null;
 }) {
   const { distanceM } = opts;
   const spacing = Math.max(25, distanceM / 20000); // ≤ ~20k points even for very long routes
@@ -27,6 +31,8 @@ export function activityPreview(opts: {
     points,
     paceSecPerKm: opts.paceSecPerKm,
     paceVariability: opts.paceVariability,
+    sport: opts.sport,
+    terrain: opts.terrain,
     startTimeISO: "2000-01-01T00:00:00.000Z",
     rand: paceRandom(opts.seed)
   });

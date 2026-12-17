@@ -10,7 +10,7 @@ import { initialMapView, saveMapView } from "./mapStart";
 import ActivityCharts, { type ActivityPreview, type ElevationProfile } from "./ActivityCharts";
 import {
   type ActivitySettings, type Sport,
-  initialSettings, localDateString, startTimeISO,
+  formatDistance, initialSettings, localDateString, startTimeISO,
 } from "./activity";
 
 // Point spacing in generated tracks (metres). Same value for the preview and the GPX,
@@ -264,6 +264,15 @@ export default function App() {
     };
   }, [distanceM, sport, terrain, paceSecPerKm, paceVariabilityPct, hrEnabled, hrAvgBpm, hrVariabilityPct, seed]);
 
+  // Distance shown in the map header: the clicked points (straight lines between them) while
+  // drawing, else the snapped route
+  const drawnDistanceM = useMemo(() => {
+    if (waypoints.length < 2) return null;
+    const d = cumulativeDistances(waypoints.map((p) => [p.lng, p.lat] as [number, number]));
+    return d[d.length - 1];
+  }, [waypoints]);
+  const headerDistanceM = drawnDistanceM ?? distanceM;
+
   // Cumulative distance along the snapped route, to place the chart hover on the map
   const routeDists = useMemo(() => cumulativeDistances(snappedCoords), [snappedCoords]);
   useEffect(() => {
@@ -512,7 +521,15 @@ function updateSettings(patch: Partial<ActivitySettings>) {
           <section className="map-panel">
             <div className="map-panel-header">
               <h2>Map preview</h2>
-              <span className="map-header-tip">Click on the map to create your route</span>
+              {/* drawn points: straight-line distance; after "Snap to road": the snapped route's
+                  distance, the same number as in Run Details */}
+              {headerDistanceM !== null ? (
+                <span className="map-header-distance" aria-live="polite">
+                  Distance: <strong>{formatDistance(headerDistanceM, settings.paceUnit)}</strong>
+                </span>
+              ) : (
+                <span className="map-header-tip">Click on the map to create your route</span>
+              )}
             </div>
             <div className="map-container">
               <div id="map" ref={containerRef} />

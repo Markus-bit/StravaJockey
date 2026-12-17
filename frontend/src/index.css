@@ -116,6 +116,14 @@ html, body, #root {
   font-size: 12px;
   color: var(--brand);
 }
+.map-header-distance {
+  font-size: 13px;
+  color: #6b7280;
+}
+.map-header-distance strong {
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+}
 .map-container {
   position: relative;
   flex: 1;

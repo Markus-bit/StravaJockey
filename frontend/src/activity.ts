@@ -45,6 +45,12 @@ export function usesMiles(u: PaceUnit) {
   return u === "min/mi" || u === "mph";
 }
 
+// "2.41 km" or "1.50 mi", following the chosen pace unit (used by Run Details and the map)
+export function formatDistance(distanceM: number, u: PaceUnit) {
+  const miles = usesMiles(u);
+  return `${(distanceM / 1000 / (miles ? 1.609344 : 1)).toFixed(2)} ${miles ? "mi" : "km"}`;
+}
+
 export function toUnitValue(secPerKm: number, unit: PaceUnit): number {
   switch (unit) {
     case "min/km": return secPerKm / 60;

@@ -6,7 +6,7 @@ import {
 import {
   type ActivitySettings, type PaceUnit, type Sport,
   DEFAULT_PACE, SLIDER_RANGE, UNITS_FOR_SPORT,
-  defaultActivityName, formatDuration, localDateString, formatPaceValue, fromUnitValue, heartRateLabel,
+  defaultActivityName, formatDistance, formatDuration, localDateString, formatPaceValue, fromUnitValue, heartRateLabel,
   hrVariabilityLabel, isSpeedUnit, paceVariabilityLabel, toUnitValue, usesMiles,
 } from "./activity";
 
@@ -49,8 +49,7 @@ export default function RunDetails({
     onChange({ sport, paceUnit: UNITS_FOR_SPORT[sport][0], paceSecPerKm: DEFAULT_PACE[sport] });
   }
 
-  const distanceText =
-    distanceM === null ? "–" : `${(distanceM / 1000 / (miles ? 1.609344 : 1)).toFixed(2)} ${miles ? "mi" : "km"}`;
+  const distanceText = distanceM === null ? "–" : formatDistance(distanceM, s.paceUnit);
   const durationText = distanceM === null ? "–" : formatDuration((distanceM / 1000) * s.paceSecPerKm);
   const elevationText: ReactNode = elevationLoading ? (
     <span className="loading-dots" role="status" aria-label="Loading elevation gain">
